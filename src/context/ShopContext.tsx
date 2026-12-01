@@ -1,12 +1,13 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { Product } from "@/lib/products";
 
-export type Currency = "USD" | "INR" | "EUR";
+export type Currency = "USD" | "INR" | "GBP" | "EUR";
 
 // Rates relative to USD (Base)
 const RATES: Record<Currency, { rate: number; symbol: string; locale: string; code: string }> = {
   USD: { rate: 1, symbol: "$", locale: "en-US", code: "USD" },
   INR: { rate: 83.2, symbol: "₹", locale: "en-IN", code: "INR" },
+  GBP: { rate: 0.79, symbol: "£", locale: "en-GB", code: "GBP" },
   EUR: { rate: 0.92, symbol: "€", locale: "de-DE", code: "EUR" },
 };
 
