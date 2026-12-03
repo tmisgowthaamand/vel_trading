@@ -14,6 +14,8 @@ function CheckoutPage() {
     const navigate = useNavigate();
     const [method, setMethod] = useState<PaymentMethod>("credit");
     const [placed, setPlaced] = useState(false);
+    const [submitting, setSubmitting] = useState(false);
+    const [error, setError] = useState<string | null>(null);
     const [form, setForm] = useState({ name: "", email: "", phone: "", address: "", city: "", state: "", pincode: "" });
 
     if (cart.length === 0 && !placed) {
@@ -25,9 +27,54 @@ function CheckoutPage() {
         );
     }
 
-    const handlePlaceOrder = (e: React.FormEvent) => {
+    const handlePlaceOrder = async (e: React.FormEvent) => {
         e.preventDefault();
-        setPlaced(true);
+        setError(null);
+
+        const normalizedPhone = form.phone.replace(/\D/g, "").slice(-10);
+        const normalizedPincode = form.pincode.replace(/\D/g, "");
+
+        if (normalizedPhone.length !== 10) {
+            setError("Please enter a valid 10-digit phone number.");
+            return;
+        }
+        if (normalizedPincode.length !== 6) {
+            setError("Please enter a valid 6-digit pincode.");
+            return;
+        }
+
+        const apiBaseUrl = import.meta.env.VITE_API_URL || "http://localhost:5000";
+        const paymentMethod = method === "upi" ? "upi" : "card";
+        const location = [form.address, form.city, form.state]
+            .map(part => part.trim())
+            .filter(Boolean)
+            .join(", ");
+
+        setSubmitting(true);
+        try {
+            const response = await fetch(`${apiBaseUrl}/api/users`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    name: form.name.trim(),
+                    phoneNumber: normalizedPhone,
+                    location,
+                    pincode: normalizedPincode,
+                    paymentMethod,
+                }),
+            });
+
+            const result = await response.json();
+            if (!response.ok || !result.success) {
+                throw new Error(result.error || result.message || "Failed to save user details.");
+            }
+
+            setPlaced(true);
+        } catch (err) {
+            setError(err instanceof Error ? err.message : "Unable to connect to the server.");
+        } finally {
+            setSubmitting(false);
+        }
     };
 
     if (placed) {
@@ -175,12 +222,18 @@ function CheckoutPage() {
                                 <span className="text-primary">{format(cartTotal)}</span>
                             </div>
                         </div>
+                        {error && (
+                            <div className="mb-4 p-3 rounded-xl bg-destructive/10 border border-destructive/20 text-destructive text-xs font-medium">
+                                {error}
+                            </div>
+                        )}
                         <button
                             form="checkout-form"
                             type="submit"
-                            className="w-full py-4 bg-primary text-primary-foreground rounded-2xl font-bold shadow-lg shadow-primary/20 hover:opacity-90 transition-all flex items-center justify-center gap-2"
+                            disabled={submitting}
+                            className="w-full py-4 bg-primary text-primary-foreground rounded-2xl font-bold shadow-lg shadow-primary/20 hover:opacity-90 transition-all flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed"
                         >
-                            Place Order via {method.toUpperCase()}
+                            {submitting ? "Saving Order..." : `Place Order via ${method.toUpperCase()}`}
                         </button>
                         <p className="mt-4 text-[10px] text-center text-muted-foreground uppercase tracking-widest font-bold">
                             Secured by Global Herbal Network

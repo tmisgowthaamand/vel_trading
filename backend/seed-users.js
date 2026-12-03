@@ -1,98 +1,108 @@
 import mongoose from 'mongoose';
 import dotenv from 'dotenv';
+import fs from 'node:fs/promises';
+import readline from 'node:readline/promises';
+import { stdin as input, stdout as output } from 'node:process';
 import User from './src/models/User.js';
 
 dotenv.config();
 
-// Test users data
-const testUsers = [
-  {
-    name: 'Rajesh Kumar',
-    phoneNumber: '9876543210',
-    location: 'Anna Nagar, Chennai',
-    pincode: '600040',
-    paymentMethod: 'upi',
-  },
-  {
-    name: 'Priya Sharma',
-    phoneNumber: '9988776655',
-    location: 'T Nagar, Chennai',
-    pincode: '600017',
-    paymentMethod: 'card',
-  },
-  {
-    name: 'Arun Prakash',
-    phoneNumber: '9123456789',
-    location: 'Velachery, Chennai',
-    pincode: '600042',
-    paymentMethod: 'cash',
-  },
-  {
-    name: 'Lakshmi Devi',
-    phoneNumber: '9445566778',
-    location: 'Adyar, Chennai',
-    pincode: '600020',
-    paymentMethod: 'upi',
-  },
-  {
-    name: 'Suresh Babu',
-    phoneNumber: '9876512345',
-    location: 'Mylapore, Chennai',
-    pincode: '600004',
-    paymentMethod: 'card',
-  },
-];
+const parseArgs = (argv) => {
+  const args = {};
+  for (let i = 0; i < argv.length; i += 1) {
+    const token = argv[i];
+    if (!token.startsWith('--')) continue;
+    const key = token.slice(2);
+    const next = argv[i + 1];
+    if (next && !next.startsWith('--')) {
+      args[key] = next;
+      i += 1;
+    } else {
+      args[key] = true;
+    }
+  }
+  return args;
+};
 
-const seedUsers = async () => {
+const promptUser = async (rl) => {
+  const name = (await rl.question('Name: ')).trim();
+  const phoneNumber = (await rl.question('Phone number (10 digits): ')).trim();
+  const location = (await rl.question('Location: ')).trim();
+  const pincode = (await rl.question('Pincode (6 digits): ')).trim();
+  const paymentMethod = (await rl.question('Payment method (cash/card/upi): ')).trim().toLowerCase();
+
+  return { name, phoneNumber, location, pincode, paymentMethod };
+};
+
+const collectUsers = async (args) => {
+  if (args.file) {
+    const raw = await fs.readFile(args.file, 'utf8');
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [parsed];
+  }
+
+  if (args.name || args.phone || args.phoneNumber) {
+    return [
+      {
+        name: args.name,
+        phoneNumber: args.phoneNumber || args.phone,
+        location: args.location,
+        pincode: args.pincode,
+        paymentMethod: (args.paymentMethod || args.payment || '').toLowerCase(),
+      },
+    ];
+  }
+
+  const rl = readline.createInterface({ input, output });
+  const users = [];
+
   try {
-    console.log('🔄 Connecting to MongoDB...\n');
-    
-    const mongoURI = `${process.env.MONGODB_URI}${process.env.DB_NAME}?retryWrites=true&w=majority`;
-    
-    await mongoose.connect(mongoURI, {
-      useNewUrlParser: true,
-      useUnifiedTopology: true,
-    });
+    let addMore = true;
+    while (addMore) {
+      console.log(`\nEnter details for user ${users.length + 1}:`);
+      users.push(await promptUser(rl));
+      const answer = (await rl.question('Add another user? (y/N): ')).trim().toLowerCase();
+      addMore = answer === 'y' || answer === 'yes';
+    }
+  } finally {
+    rl.close();
+  }
 
+  return users;
+};
+
+const saveUsers = async () => {
+  try {
+    const args = parseArgs(process.argv.slice(2));
+    const usersToSave = await collectUsers(args);
+
+    if (usersToSave.length === 0) {
+      console.log('No users provided. Exiting.');
+      process.exit(0);
+    }
+
+    console.log('\n🔄 Connecting to MongoDB...');
+    const mongoURI = `${process.env.MONGODB_URI}${process.env.DB_NAME}?retryWrites=true&w=majority`;
+    await mongoose.connect(mongoURI);
     console.log('✅ MongoDB Connected!\n');
 
-    // Clear existing users (optional - comment out if you want to keep existing data)
-    console.log('🗑️  Clearing existing users...');
-    await User.deleteMany({});
-    console.log('✅ Existing users cleared\n');
+    const createdUsers = await User.insertMany(usersToSave, { ordered: true });
 
-    // Insert test users
-    console.log('📝 Adding test users...\n');
-    const createdUsers = await User.insertMany(testUsers);
-
-    console.log('✅ Successfully added test users:\n');
-    console.log('═══════════════════════════════════════════════════════════════');
-    
+    console.log(`✅ Successfully saved ${createdUsers.length} user(s) to MongoDB:\n`);
     createdUsers.forEach((user, index) => {
-      console.log(`\n👤 User ${index + 1}:`);
-      console.log(`   ID: ${user._id}`);
-      console.log(`   Name: ${user.name}`);
-      console.log(`   Phone: ${user.phoneNumber}`);
-      console.log(`   Location: ${user.location}`);
-      console.log(`   Pincode: ${user.pincode}`);
-      console.log(`   Payment: ${user.paymentMethod.toUpperCase()}`);
-      console.log(`   Created: ${user.createdAt.toLocaleString()}`);
+      console.log(`👤 User ${index + 1}: ${user.name} (${user.phoneNumber}) - ID: ${user._id}`);
     });
 
-    console.log('\n═══════════════════════════════════════════════════════════════');
-    console.log(`\n📊 Total users created: ${createdUsers.length}`);
-    console.log('\n✨ Database seeding completed successfully!\n');
-
-    // Close connection
     await mongoose.connection.close();
-    console.log('👋 Database connection closed\n');
-    
+    console.log('\n👋 Database connection closed\n');
     process.exit(0);
   } catch (error) {
-    console.error('\n❌ Error seeding database:', error.message);
+    console.error('\n❌ Error saving user(s) to MongoDB:', error.message);
+    if (mongoose.connection.readyState !== 0) {
+      await mongoose.connection.close();
+    }
     process.exit(1);
   }
 };
 
-// Run the seed function
-seedUsers();
+saveUsers();
