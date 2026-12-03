@@ -31,6 +31,16 @@ const userSchema = new mongoose.Schema(
       enum: ['cash', 'card', 'upi'],
       lowercase: true,
     },
+    paymentStatus: {
+      type: String,
+      enum: ['pending', 'paid'],
+      default: 'pending',
+      lowercase: true,
+    },
+    orderTotal: {
+      type: Number,
+      min: [0, 'Order total cannot be negative'],
+    },
     isActive: {
       type: Boolean,
       default: true,
@@ -46,6 +56,7 @@ const userSchema = new mongoose.Schema(
 userSchema.index({ phoneNumber: 1 });
 userSchema.index({ pincode: 1 });
 userSchema.index({ paymentMethod: 1 });
+userSchema.index({ paymentStatus: 1 });
 
 // Add method to format user data
 userSchema.methods.getFormattedData = function () {
@@ -56,6 +67,8 @@ userSchema.methods.getFormattedData = function () {
     location: this.location,
     pincode: this.pincode,
     paymentMethod: this.paymentMethod,
+    paymentStatus: this.paymentStatus,
+    orderTotal: this.orderTotal,
     isActive: this.isActive,
     createdAt: this.createdAt,
     updatedAt: this.updatedAt,

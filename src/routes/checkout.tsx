@@ -1,18 +1,20 @@
 import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
 import { useShop } from "@/context/ShopContext";
-import { ArrowLeft, CreditCard, Smartphone, ShieldCheck, CheckCircle2 } from "lucide-react";
+import { ArrowLeft, CreditCard, Smartphone, Banknote, ShieldCheck, CheckCircle2 } from "lucide-react";
 import { useState } from "react";
 
 export const Route = createFileRoute("/checkout")({
     component: CheckoutPage,
 });
 
-type PaymentMethod = "debit" | "credit" | "upi";
+type PaymentMethod = "debit" | "credit" | "upi" | "cash";
+type PaymentStatus = "pending" | "paid";
 
 function CheckoutPage() {
     const { cart, cartTotal, format, clearCart } = useShop();
     const navigate = useNavigate();
     const [method, setMethod] = useState<PaymentMethod>("credit");
+    const [paymentStatus, setPaymentStatus] = useState<PaymentStatus>("pending");
     const [placed, setPlaced] = useState(false);
     const [submitting, setSubmitting] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -44,7 +46,7 @@ function CheckoutPage() {
         }
 
         const apiBaseUrl = import.meta.env.VITE_API_URL || "http://localhost:5000";
-        const paymentMethod = method === "upi" ? "upi" : "card";
+        const paymentMethod = method === "upi" ? "upi" : method === "cash" ? "cash" : "card";
         const location = [form.address, form.city, form.state]
             .map(part => part.trim())
             .filter(Boolean)
@@ -61,6 +63,8 @@ function CheckoutPage() {
                     location,
                     pincode: normalizedPincode,
                     paymentMethod,
+                    paymentStatus,
+                    orderTotal: cartTotal,
                 }),
             });
 
@@ -110,7 +114,9 @@ function CheckoutPage() {
                         </div>
                         <div className="text-xs text-right">
                             <div className="font-bold">Payment Status</div>
-                            <div className="text-green-600">Authorized via {method.toUpperCase()}</div>
+                            <div className={paymentStatus === "paid" ? "text-green-600 font-semibold uppercase" : "text-amber-600 font-semibold uppercase"}>
+                                {paymentStatus} via {method.toUpperCase()}
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -178,7 +184,7 @@ function CheckoutPage() {
                             <span className="size-8 rounded-full bg-primary/10 text-primary flex items-center justify-center text-sm">2</span>
                             Payment Method
                         </h3>
-                        <div className="grid sm:grid-cols-3 gap-4">
+                        <div className="grid sm:grid-cols-4 gap-4">
                             <PaymentBtn
                                 active={method === "credit"}
                                 onClick={() => setMethod("credit")}
@@ -197,10 +203,35 @@ function CheckoutPage() {
                                 icon={<Smartphone className="size-5" />}
                                 label="UPI / Apps"
                             />
+                            <PaymentBtn
+                                active={method === "cash"}
+                                onClick={() => setMethod("cash")}
+                                icon={<Banknote className="size-5" />}
+                                label="Cash"
+                            />
                         </div>
-                        <div className="mt-6 p-4 bg-muted/50 rounded-2xl border border-border/50 text-xs text-muted-foreground flex items-center gap-3">
-                            <ShieldCheck className="size-4 text-primary" />
-                            Selected: <span className="font-bold text-foreground uppercase tracking-tight ml-1">{method}</span>
+                        <div className="mt-6 flex flex-wrap items-center justify-between gap-4 p-4 bg-muted/50 rounded-2xl border border-border/50 text-xs text-muted-foreground">
+                            <div className="flex items-center gap-3">
+                                <ShieldCheck className="size-4 text-primary" />
+                                Selected: <span className="font-bold text-foreground uppercase tracking-tight ml-1">{method}</span>
+                            </div>
+                            <div className="flex items-center gap-2">
+                                <span className="font-bold uppercase tracking-wider text-[10px]">Status:</span>
+                                <button
+                                    type="button"
+                                    onClick={() => setPaymentStatus("pending")}
+                                    className={`px-3 py-1 rounded-full font-bold uppercase text-[10px] border transition-all ${paymentStatus === "pending" ? "bg-amber-500/15 text-amber-600 border-amber-500/40" : "border-border text-muted-foreground hover:bg-secondary"}`}
+                                >
+                                    Pending
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => setPaymentStatus("paid")}
+                                    className={`px-3 py-1 rounded-full font-bold uppercase text-[10px] border transition-all ${paymentStatus === "paid" ? "bg-green-500/15 text-green-600 border-green-500/40" : "border-border text-muted-foreground hover:bg-secondary"}`}
+                                >
+                                    Paid
+                                </button>
+                            </div>
                         </div>
                     </section>
                 </div>

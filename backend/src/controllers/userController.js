@@ -187,3 +187,34 @@ export const getUsersByPincode = async (req, res) => {
     });
   }
 };
+
+// @desc    Get users by payment status
+// @route   GET /api/users/status/:status
+// @access  Public
+export const getUsersByPaymentStatus = async (req, res) => {
+  try {
+    const status = req.params.status.toLowerCase();
+
+    if (!['pending', 'paid'].includes(status)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid payment status. Use: pending or paid',
+      });
+    }
+
+    const users = await User.find({ paymentStatus: status }).sort({ createdAt: -1 });
+
+    res.status(200).json({
+      success: true,
+      count: users.length,
+      paymentStatus: status,
+      data: users,
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: 'Error fetching users by payment status',
+      error: error.message,
+    });
+  }
+};

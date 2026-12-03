@@ -30,8 +30,9 @@ const promptUser = async (rl) => {
   const location = (await rl.question('Location: ')).trim();
   const pincode = (await rl.question('Pincode (6 digits): ')).trim();
   const paymentMethod = (await rl.question('Payment method (cash/card/upi): ')).trim().toLowerCase();
+  const paymentStatus = ((await rl.question('Payment status (pending/paid) [pending]: ')).trim() || 'pending').toLowerCase();
 
-  return { name, phoneNumber, location, pincode, paymentMethod };
+  return { name, phoneNumber, location, pincode, paymentMethod, paymentStatus };
 };
 
 const collectUsers = async (args) => {
@@ -49,6 +50,7 @@ const collectUsers = async (args) => {
         location: args.location,
         pincode: args.pincode,
         paymentMethod: (args.paymentMethod || args.payment || '').toLowerCase(),
+        paymentStatus: (args.paymentStatus || args.status || 'pending').toLowerCase(),
       },
     ];
   }

@@ -7,6 +7,7 @@ import {
   deleteUser,
   getUsersByPaymentMethod,
   getUsersByPincode,
+  getUsersByPaymentStatus,
 } from '../controllers/userController.js';
 
 const router = express.Router();
@@ -18,6 +19,7 @@ router.route('/')
 
 // Filter routes (must come before /:id to avoid conflicts)
 router.get('/payment/:method', getUsersByPaymentMethod);  // GET /api/users/payment/:method
+router.get('/status/:status', getUsersByPaymentStatus);   // GET /api/users/status/:status
 router.get('/pincode/:pincode', getUsersByPincode);       // GET /api/users/pincode/:pincode
 
 // Single user routes
