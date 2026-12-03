@@ -58,9 +58,17 @@ app.use(notFound);
 app.use(errorHandler);
 
 // Start server
-const PORT = process.env.PORT || 5000;
+const parsedPort = Number(process.env.PORT);
+const PORT =
+  Number.isInteger(parsedPort) && parsedPort > 0 && parsedPort < 65536
+    ? parsedPort
+    : 5000;
 
-app.listen(PORT, () => {
+if (process.env.PORT && PORT !== parsedPort) {
+  console.warn(`⚠️ Invalid PORT "${process.env.PORT}", falling back to ${PORT}`);
+}
+
+const server = app.listen(PORT, () => {
   console.log(`\n🚀 Server running in ${process.env.NODE_ENV} mode on port ${PORT}`);
   console.log(`📍 http://localhost:${PORT}`);
   console.log(`💚 Health check: http://localhost:${PORT}/api/health`);
