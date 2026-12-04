@@ -1,5 +1,6 @@
 import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
 import { useShop } from "@/context/ShopContext";
+import { supabase } from "@/lib/supabase";
 import { ArrowLeft, CreditCard, Smartphone, Banknote, ShieldCheck, CheckCircle2 } from "lucide-react";
 import { useState } from "react";
 
@@ -45,37 +46,36 @@ function CheckoutPage() {
             return;
         }
 
-        const apiBaseUrl = import.meta.env.VITE_API_URL || "http://localhost:5000";
         const paymentMethod = method === "upi" ? "upi" : method === "cash" ? "cash" : "card";
-        const location = [form.address, form.city, form.state]
-            .map(part => part.trim())
-            .filter(Boolean)
-            .join(", ");
 
         setSubmitting(true);
         try {
-            const response = await fetch(`${apiBaseUrl}/api/users`, {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                    name: form.name.trim(),
-                    phoneNumber: normalizedPhone,
-                    location,
-                    pincode: normalizedPincode,
-                    paymentMethod,
-                    paymentStatus,
-                    orderTotal: cartTotal,
-                }),
+            const { error: insertError } = await supabase.from("orders").insert({
+                customer_name: form.name.trim(),
+                email: form.email.trim() || null,
+                phone: normalizedPhone,
+                address: form.address.trim(),
+                city: form.city.trim(),
+                state: form.state.trim(),
+                pincode: normalizedPincode,
+                payment_method: paymentMethod,
+                payment_status: paymentStatus,
+                order_total: cartTotal,
+                items: cart.map(item => ({
+                    id: item.product.id,
+                    name: item.product.name,
+                    qty: item.qty,
+                    priceUSD: item.product.priceUSD,
+                })),
             });
 
-            const result = await response.json();
-            if (!response.ok || !result.success) {
-                throw new Error(result.error || result.message || "Failed to save user details.");
+            if (insertError) {
+                throw new Error(insertError.message || "Failed to save order details.");
             }
 
             setPlaced(true);
         } catch (err) {
-            setError(err instanceof Error ? err.message : "Unable to connect to the server.");
+            setError(err instanceof Error ? err.message : "Unable to save your order. Please try again.");
         } finally {
             setSubmitting(false);
         }

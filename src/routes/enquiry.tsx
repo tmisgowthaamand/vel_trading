@@ -1,6 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { PRODUCTS } from "@/lib/products";
+import { supabase } from "@/lib/supabase";
 import { Send, CheckCircle2, Building2, ClipboardList, Package, ArrowLeft } from "lucide-react";
 import { z } from "zod";
 
@@ -20,6 +21,8 @@ export const Route = createFileRoute("/enquiry")({
 function Enquiry() {
   const { product: preselectedProduct } = Route.useSearch();
   const [sent, setSent] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [form, setForm] = useState({
     name: "",
     company: "",
@@ -34,21 +37,45 @@ function Enquiry() {
   const onChange = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) =>
     setForm({ ...form, [k]: e.target.value });
 
-  const submit = (e: React.FormEvent) => {
+  const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const text =
-      `*BULK ENQUIRY / RFQ*\n\n` +
-      `*Business Details:*\n` +
-      `Name: ${form.name}\n` +
-      `Company: ${form.company}\n` +
-      `Location: ${form.destination}\n\n` +
-      `*Requirement:*\n` +
-      `Product: ${form.product}\n` +
-      `Quantity: ${form.qty}\n\n` +
-      `*Notes:*\n${form.message}`;
+    setError(null);
+    setSubmitting(true);
 
-    window.open(`https://wa.me/918124675463?text=${encodeURIComponent(text)}`, "_blank");
-    setSent(true);
+    try {
+      const { error: insertError } = await supabase.from("enquiries").insert({
+        name: form.name.trim(),
+        company: form.company.trim() || null,
+        email: form.email.trim(),
+        phone: form.phone.trim(),
+        destination: form.destination.trim() || null,
+        product: form.product,
+        qty: form.qty.trim(),
+        message: form.message.trim() || null,
+      });
+
+      if (insertError) {
+        throw new Error(insertError.message || "Failed to submit enquiry.");
+      }
+
+      const text =
+        `*BULK ENQUIRY / RFQ*\n\n` +
+        `*Business Details:*\n` +
+        `Name: ${form.name}\n` +
+        `Company: ${form.company}\n` +
+        `Location: ${form.destination}\n\n` +
+        `*Requirement:*\n` +
+        `Product: ${form.product}\n` +
+        `Quantity: ${form.qty}\n\n` +
+        `*Notes:*\n${form.message}`;
+
+      window.open(`https://wa.me/918124675463?text=${encodeURIComponent(text)}`, "_blank");
+      setSent(true);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unable to submit enquiry. Please try again.");
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -152,10 +179,16 @@ function Enquiry() {
                 </div>
               </section>
 
+              {error && (
+                <div className="rounded-2xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive font-medium">
+                  {error}
+                </div>
+              )}
+
               <div className="pt-4 border-t border-border flex flex-col sm:flex-row items-center justify-between gap-6">
                 <p className="text-xs text-muted-foreground max-w-sm">By submitting this RFQ, you agree to our trade terms and export compliance standards.</p>
-                <button type="submit" className="w-full sm:w-auto inline-flex items-center justify-center gap-3 px-10 py-5 rounded-2xl bg-primary text-primary-foreground font-bold hover:opacity-90 shadow-2xl shadow-primary/20 transition-all">
-                  Generate Quotation Request <Send className="size-5" />
+                <button type="submit" disabled={submitting} className="w-full sm:w-auto inline-flex items-center justify-center gap-3 px-10 py-5 rounded-2xl bg-primary text-primary-foreground font-bold hover:opacity-90 shadow-2xl shadow-primary/20 transition-all disabled:opacity-60">
+                  {submitting ? "Submitting..." : "Generate Quotation Request"} <Send className="size-5" />
                 </button>
               </div>
             </div>
